@@ -1,0 +1,76 @@
+# Builds the signed APK for every push to master and publishes it as a release.
+# Version: <upstream version>-adb.<number of commits on top of upstream>
+name: Release APK
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_COMMIT: e7b3a3c1 # last merged commit of git.zx2c4.com/wireguard-android
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+
+      - name: Set up the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          mkdir -p keystore
+          base64 -d <<< "$KEYSTORE_BASE64" > keystore/release.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore/keystore.properties
+
+      - name: Build
+        run: |
+          count=$(git rev-list --count "$UPSTREAM_COMMIT..HEAD")
+          base=$(sed -n 's/^wireguardVersionName=//p' gradle.properties)
+          code=$(sed -n 's/^wireguardVersionCode=//p' gradle.properties)
+          version="$base-adb.$count"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon :tunnel:testReleaseUnitTest :ui:assembleRelease \
+            -PwireguardVersionName="$version" -PwireguardVersionCode=$((code * 1000 + count))
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs ui/build/outputs/apk/release/ui-release.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp ui/build/outputs/apk/release/ui-release.apk wireguard-adb.apk
+          {
+            echo "## Changes"
+            prev=$(git describe --tags --abbrev=0 --match '*-adb.*' 2>/dev/null || echo "$UPSTREAM_COMMIT")
+            git log --no-merges --pretty='- %s' "$prev..HEAD"
+            echo
+            echo "SHA-256: \`$(sha256sum wireguard-adb.apk | cut -d' ' -f1)\`"
+          } > notes.md
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release upload "$VERSION" wireguard-adb.apk --clobber
+          else
+            gh release create "$VERSION" wireguard-adb.apk --target "$GITHUB_SHA" \
+              --title "WireGuard ADB $VERSION" --notes-file notes.md --latest
+          fi

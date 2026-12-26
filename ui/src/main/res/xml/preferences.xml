@@ -14,6 +14,13 @@
         android:summaryOff="@string/restore_on_boot_summary_off"
         android:summaryOn="@string/restore_on_boot_summary_on"
         android:title="@string/restore_on_boot_title" />
+    <CheckBoxPreference
+        android:defaultValue="true"
+        android:key="adb_listener"
+        android:singleLineTitle="false"
+        android:summaryOff="@string/adb_listener_summary_off"
+        android:summaryOn="@string/adb_listener_summary_on"
+        android:title="@string/adb_listener_title" />
     <com.wireguard.android.preference.ZipExporterPreference android:key="zip_exporter" />
     <com.wireguard.android.preference.QuickTilePreference android:key="quick_tile" />
     <Preference

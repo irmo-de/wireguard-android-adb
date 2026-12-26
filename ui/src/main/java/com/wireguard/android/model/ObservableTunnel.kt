@@ -11,6 +11,7 @@ import com.wireguard.android.BR
 import com.wireguard.android.backend.Statistics
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.databinding.Keyed
+import com.wireguard.android.util.AdbListener
 import com.wireguard.android.util.applicationScope
 import com.wireguard.config.Config
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,7 @@ class ObservableTunnel internal constructor(
         if (state != Tunnel.State.UP) onStatisticsChanged(null)
         this.state = state
         notifyPropertyChanged(BR.state)
+        AdbListener.refresh()
         return state
     }
 
@@ -101,6 +103,7 @@ class ObservableTunnel internal constructor(
     fun onConfigChanged(config: Config?): Config? {
         this.config = config
         notifyPropertyChanged(BR.config)
+        AdbListener.refresh()
         return config
     }
 

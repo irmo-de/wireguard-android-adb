@@ -20,8 +20,11 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.databinding.TunnelDetailFragmentBinding
 import com.wireguard.android.databinding.TunnelDetailPeerBinding
 import com.wireguard.android.model.ObservableTunnel
+import com.wireguard.android.util.AdbListener
 import com.wireguard.android.util.QuantityFormatter
+import com.wireguard.android.util.UserKnobs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -69,6 +72,12 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
                 delay(1000)
             }
         }
+        lifecycleScope.launch {
+            while (timerActive) {
+                updateAdb()
+                delay(3000)
+            }
+        }
     }
 
     override fun onSelectedTunnelChanged(oldTunnel: ObservableTunnel?, newTunnel: ObservableTunnel?) {
@@ -87,6 +96,7 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
         }
         lastState = Tunnel.State.TOGGLE
         lifecycleScope.launch { updateStats() }
+        lifecycleScope.launch { updateAdb() }
     }
 
     override fun onStop() {
@@ -99,6 +109,20 @@ class TunnelDetailFragment : BaseFragment(), MenuProvider {
         binding!!.fragment = this
         onSelectedTunnelChanged(null, selectedTunnel)
         super.onViewStateRestored(savedInstanceState)
+    }
+
+    private suspend fun updateAdb() {
+        val tunnel = binding?.tunnel ?: return
+        if (!isResumed) return
+        val visible = tunnel.state == Tunnel.State.UP && UserKnobs.adbListener.first()
+        val addresses = if (visible) AdbListener.addressesOf(tunnel) else emptyList()
+        val clients = if (addresses.isNotEmpty()) AdbListener.clients() else emptyList()
+        // The view or the tunnel may have changed in the meantime.
+        val binding = binding ?: return
+        if (binding.tunnel != tunnel) return
+        binding.adbCard.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.adbAddressesText.text = addresses.joinToString("\n").ifEmpty { getString(R.string.adb_not_running) }
+        binding.adbClientsText.text = clients.joinToString("\n").ifEmpty { getString(R.string.adb_clients_none) }
     }
 
     private suspend fun updateStats() {

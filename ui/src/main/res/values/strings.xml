@@ -62,11 +62,19 @@
     <string name="add_peer">Add peer</string>
     <string name="addresses">Addresses</string>
     <string name="applications">Applications</string>
+    <string name="adb_addresses">Address for adb connect</string>
+    <string name="adb_clients">Connected from</string>
+    <string name="adb_clients_none">No computer connected</string>
+    <string name="adb_not_running">Not running. Is root granted?</string>
+    <string name="adb_listener_error">ADB over WireGuard: %s</string>
+    <string name="adb_listener_summary_off">ADB is not reachable through tunnels</string>
+    <string name="adb_listener_summary_on">While a tunnel is up, ADB listens on port 5555 of its address only (requires root)</string>
+    <string name="adb_listener_title">ADB over WireGuard</string>
     <string name="allow_remote_control_intents_summary_off">External apps may not toggle tunnels (recommended)</string>
     <string name="allow_remote_control_intents_summary_on">External apps may toggle tunnels (advanced)</string>
     <string name="allow_remote_control_intents_title">Allow remote control apps</string>
     <string name="allowed_ips">Allowed IPs</string>
-    <string name="app_name" translatable="false">WireGuard</string>
+    <string name="app_name" translatable="false">WireGuard ADB</string>
     <string name="bad_config_context">%1$s\'s %2$s</string>
     <string name="bad_config_context_top_level">%s</string>
     <string name="bad_config_error">%1$s in %2$s</string>

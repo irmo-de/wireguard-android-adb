@@ -33,7 +33,10 @@ public final class ToolsInstaller {
     public static final int NO = 0x2;
     public static final int SYSTEM = 0x8;
     public static final int YES = 0x1;
+    /** Installed system-wide on request. */
     private static final String[] EXECUTABLES = {"wg", "wg-quick"};
+    /** Extracted into the private binary dir, for our own use. */
+    private static final String[] LOCAL_EXECUTABLES = {"wg", "wg-quick", "wg-adb-listener"};
     private static final File[] INSTALL_DIRS = {
             new File("/system/xbin"),
             new File("/system/bin"),
@@ -111,19 +114,19 @@ public final class ToolsInstaller {
 
     public boolean extract() throws IOException {
         localBinaryDir.mkdirs();
-        final File[] files = new File[EXECUTABLES.length];
-        final File[] tempFiles = new File[EXECUTABLES.length];
+        final File[] files = new File[LOCAL_EXECUTABLES.length];
+        final File[] tempFiles = new File[LOCAL_EXECUTABLES.length];
         boolean allExist = true;
         for (int i = 0; i < files.length; ++i) {
-            files[i] = new File(localBinaryDir, EXECUTABLES[i]);
-            tempFiles[i] = new File(localBinaryDir, EXECUTABLES[i] + ".tmp");
+            files[i] = new File(localBinaryDir, LOCAL_EXECUTABLES[i]);
+            tempFiles[i] = new File(localBinaryDir, LOCAL_EXECUTABLES[i] + ".tmp");
             allExist &= files[i].exists();
         }
         if (allExist)
             return false;
         for (int i = 0; i < files.length; ++i) {
-            if (!SharedLibraryLoader.extractLibrary(context, EXECUTABLES[i], tempFiles[i]))
-                throw new FileNotFoundException("Unable to find " + EXECUTABLES[i]);
+            if (!SharedLibraryLoader.extractLibrary(context, LOCAL_EXECUTABLES[i], tempFiles[i]))
+                throw new FileNotFoundException("Unable to find " + LOCAL_EXECUTABLES[i]);
             if (!tempFiles[i].setExecutable(true, false))
                 throw new IOException("Unable to mark " + tempFiles[i].getAbsolutePath() + " as executable");
             if (!tempFiles[i].renameTo(files[i]))

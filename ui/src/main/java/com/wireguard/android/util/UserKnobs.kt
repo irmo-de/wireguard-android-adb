@@ -89,33 +89,9 @@ object UserKnobs {
         }
     }
 
-    private val UPDATER_NEWER_VERSION_SEEN = stringPreferencesKey("updater_newer_version_seen")
-    val updaterNewerVersionSeen: Flow<String?>
+    private val ADB_LISTENER = booleanPreferencesKey("adb_listener")
+    val adbListener: Flow<Boolean>
         get() = Application.getPreferencesDataStore().data.map {
-            it[UPDATER_NEWER_VERSION_SEEN]
+            it[ADB_LISTENER] ?: true
         }
-
-    suspend fun setUpdaterNewerVersionSeen(newerVersionSeen: String?) {
-        Application.getPreferencesDataStore().edit {
-            if (newerVersionSeen == null)
-                it.remove(UPDATER_NEWER_VERSION_SEEN)
-            else
-                it[UPDATER_NEWER_VERSION_SEEN] = newerVersionSeen
-        }
-    }
-
-    private val UPDATER_NEWER_VERSION_CONSENTED = stringPreferencesKey("updater_newer_version_consented")
-    val updaterNewerVersionConsented: Flow<String?>
-        get() = Application.getPreferencesDataStore().data.map {
-            it[UPDATER_NEWER_VERSION_CONSENTED]
-        }
-
-    suspend fun setUpdaterNewerVersionConsented(newerVersionConsented: String?) {
-        Application.getPreferencesDataStore().edit {
-            if (newerVersionConsented == null)
-                it.remove(UPDATER_NEWER_VERSION_CONSENTED)
-            else
-                it[UPDATER_NEWER_VERSION_CONSENTED] = newerVersionConsented
-        }
-    }
 }
