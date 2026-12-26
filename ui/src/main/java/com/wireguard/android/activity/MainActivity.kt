@@ -4,6 +4,7 @@
  */
 package com.wireguard.android.activity
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
@@ -12,6 +13,7 @@ import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.appcompat.app.ActionBar
+import androidx.core.app.ActivityCompat
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
 import androidx.fragment.app.commit
@@ -19,6 +21,7 @@ import com.wireguard.android.R
 import com.wireguard.android.fragment.TunnelDetailFragment
 import com.wireguard.android.fragment.TunnelEditorFragment
 import com.wireguard.android.model.ObservableTunnel
+import com.wireguard.android.util.AdbConnectionReceiver
 import com.wireguard.android.util.AdbListener
 
 /**
@@ -64,11 +67,15 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
         supportFragmentManager.addOnBackStackChangedListener(this)
         backPressedCallback = onBackPressedDispatcher.addCallback(this) { handleBackPressed() }
         onBackStackChanged()
+        // For the notification about connected computers.
+        if (savedInstanceState == null && !AdbConnectionReceiver.mayNotify(this))
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
     }
 
     override fun onResume() {
         super.onResume()
         AdbListener.refresh()
+        AdbConnectionReceiver.refresh(this)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

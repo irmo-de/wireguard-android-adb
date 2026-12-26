@@ -22,7 +22,7 @@ This project is not affiliated with or endorsed by the WireGuard project. "WireG
 
 To reach the phone at any time, set `PersistentKeepalive = 25` for the peer in the phone's config. Otherwise NAT, especially in mobile networks, drops the mapping while the tunnel is idle. The other side needs the phone's tunnel IP in its `AllowedIPs`.
 
-While a tunnel is up, its detail screen shows the address to connect to and the IP addresses of the connected computers.
+While a computer is connected, a notification shows its IP address. The detail screen of a running tunnel shows the address to connect to and the connected computers.
 
 The feature is on by default. To turn it off, use *Settings → ADB over WireGuard*.
 

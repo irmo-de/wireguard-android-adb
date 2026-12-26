@@ -65,6 +65,8 @@
     <string name="adb_addresses">Address for adb connect</string>
     <string name="adb_clients">Connected from</string>
     <string name="adb_clients_none">No computer connected</string>
+    <string name="adb_notification_text">From %s</string>
+    <string name="adb_notification_title">ADB connected</string>
     <string name="adb_not_running">Not running. Is root granted?</string>
     <string name="adb_listener_error">ADB over WireGuard: %s</string>
     <string name="adb_listener_summary_off">ADB is not reachable through tunnels</string>

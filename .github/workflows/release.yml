@@ -52,7 +52,7 @@ jobs:
           code=$(sed -n 's/^wireguardVersionCode=//p' gradle.properties)
           version="$base-adb.$count"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          ./gradlew --no-daemon :tunnel:testReleaseUnitTest :ui:assembleRelease \
+          ./gradlew --no-daemon :tunnel:testDebugUnitTest :ui:assembleRelease \
             -PwireguardVersionName="$version" -PwireguardVersionCode=$((code * 1000 + count))
           "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs ui/build/outputs/apk/release/ui-release.apk
 

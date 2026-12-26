@@ -2,7 +2,7 @@
  *
  * Exposes the local adbd on the address(es) of a WireGuard tunnel, and nowhere else.
  *
- *     wg-adb-listener LISTEN_PORT ADBD_PORT ADDRESS...
+ *     wg-adb-listener LISTEN_PORT ADBD_PORT RECEIVER ADDRESS...
  *
  * adbd itself can only listen on all interfaces or on loopback. So it is told to use loopback, and
  * this daemon relays ADDRESS:LISTEN_PORT to 127.0.0.1:ADBD_PORT. The bytes are not interpreted;
@@ -12,6 +12,9 @@
  * is bound to that interface as well as to the address. Without the former, Linux would also accept
  * packets for the tunnel address that arrive over Wi-Fi or mobile data. Address changes arrive over
  * netlink, so there is no polling while idle. The daemon exits once the addresses have been gone for a while.
+ *
+ * Whenever the set of connected computers changes, their IP addresses are sent to the broadcast receiver
+ * RECEIVER of the app (package/class), which works even if the app's process is gone by then.
  */
 
 #include <android/log.h>
@@ -36,6 +39,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -50,6 +54,7 @@ enum {
 	EXIT_AFTER_ABSENT_SEC = 60,
 	ADBD_CONNECT_ATTEMPTS = 20,
 	ADBD_CONNECT_DELAY_US = 250 * 1000,
+	REPORT_DELAY_US = 500 * 1000,
 	SHELL_UID = 2000, /* AID_SHELL, the user adbd runs as */
 	INET_GID = 3003, /* AID_INET */
 };
@@ -69,6 +74,7 @@ struct connection {
 	bool used;
 	int client;
 	int listener;
+	char peer[INET6_ADDRSTRLEN];
 };
 
 struct pipe_state {
@@ -81,6 +87,9 @@ static struct listener listeners[MAX_ADDRESSES];
 static int num_listeners;
 static struct connection connections[MAX_CONNECTIONS];
 static pthread_mutex_t connections_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t connections_changed = PTHREAD_COND_INITIALIZER;
+static unsigned int connections_generation = 1;
+static const char *receiver;
 static uint16_t listen_port, adbd_port;
 
 static time_t now(void)
@@ -338,7 +347,7 @@ out:
 static void *serve(void *arg)
 {
 	struct connection *c = arg;
-	const int one = 1, idle = 600, interval = 30, count = 4;
+	const int one = 1, idle = 120, interval = 15, count = 4;
 	const int adbd = connect_adbd();
 
 	if (adbd < 0) {
@@ -357,7 +366,65 @@ static void *serve(void *arg)
 	pthread_mutex_lock(&connections_lock);
 	close(c->client);
 	c->used = false;
+	++connections_generation;
+	pthread_cond_signal(&connections_changed);
 	pthread_mutex_unlock(&connections_lock);
+	return NULL;
+}
+
+/* Lists the distinct addresses of the connected computers, separated by commas. */
+static void list_peers(char *out, const size_t len)
+{
+	size_t used = 0;
+
+	out[0] = '\0';
+	for (int i = 0; i < MAX_CONNECTIONS; ++i) {
+		bool seen = !connections[i].used;
+
+		for (int j = 0; j < i && !seen; ++j)
+			seen = connections[j].used && !strcmp(connections[i].peer, connections[j].peer);
+		if (!seen)
+			used += snprintf(out + used, len - used, "%s%s", used ? "," : "", connections[i].peer);
+	}
+}
+
+static void send_report(const char *peers)
+{
+	/* An empty argument would be lost on the way. */
+	const char *const args[] = { "cmd", "activity", "broadcast", "--user", "0", "--include-stopped-packages", "-n", receiver,
+				     "--es", "clients", *peers ? peers : "none", NULL };
+	const pid_t pid = fork();
+	int status = -1;
+
+	if (!pid) {
+		execv("/system/bin/cmd", (char *const *)args);
+		_exit(127);
+	}
+	if (pid < 0 || waitpid(pid, &status, 0) < 0 || status)
+		LOGE("Unable to report the connections to the app (status %d)", status);
+}
+
+static void *report_connections(void *arg)
+{
+	char last[MAX_CONNECTIONS * (INET6_ADDRSTRLEN + 1)] = "unknown", peers[sizeof(last)];
+	unsigned int reported = 0;
+
+	(void)arg;
+	for (;;) {
+		pthread_mutex_lock(&connections_lock);
+		while (reported == connections_generation)
+			pthread_cond_wait(&connections_changed, &connections_lock);
+		pthread_mutex_unlock(&connections_lock);
+		usleep(REPORT_DELAY_US);
+		pthread_mutex_lock(&connections_lock);
+		reported = connections_generation;
+		list_peers(peers, sizeof(peers));
+		pthread_mutex_unlock(&connections_lock);
+		if (!strcmp(peers, last))
+			continue;
+		strcpy(last, peers);
+		send_report(peers);
+	}
 	return NULL;
 }
 
@@ -365,7 +432,9 @@ static void accept_connection(const int index)
 {
 	struct connection *c = NULL;
 	pthread_t thread;
-	const int client = accept4(listeners[index].fd, NULL, NULL, SOCK_CLOEXEC);
+	struct sockaddr_storage ss;
+	socklen_t len = sizeof(ss);
+	const int client = accept4(listeners[index].fd, (struct sockaddr *)&ss, &len, SOCK_CLOEXEC);
 
 	if (client < 0) {
 		if (!would_block() && errno != ECONNABORTED) {
@@ -379,8 +448,13 @@ static void accept_connection(const int index)
 		if (!connections[i].used)
 			c = &connections[i];
 	}
-	if (c)
+	if (c) {
 		*c = (struct connection){ .used = true, .client = client, .listener = index };
+		inet_ntop(ss.ss_family, ss.ss_family == AF_INET ? (void *)&((struct sockaddr_in *)&ss)->sin_addr :
+			  (void *)&((struct sockaddr_in6 *)&ss)->sin6_addr, c->peer, sizeof(c->peer));
+		++connections_generation;
+		pthread_cond_signal(&connections_changed);
+	}
 	pthread_mutex_unlock(&connections_lock);
 	if (!c) {
 		LOGE("Too many connections");
@@ -390,6 +464,7 @@ static void accept_connection(const int index)
 	if (pthread_create(&thread, NULL, serve, c)) {
 		pthread_mutex_lock(&connections_lock);
 		c->used = false;
+		++connections_generation;
 		close(client);
 		pthread_mutex_unlock(&connections_lock);
 		return;
@@ -426,13 +501,15 @@ static bool parse_port(const char *text, uint16_t *port)
 int main(int argc, char *argv[])
 {
 	time_t absent_since;
+	pthread_t reporter;
 	int netlink, retry_ms = 1000;
 
-	if (argc < 4 || argc - 3 > MAX_ADDRESSES || !parse_port(argv[1], &listen_port) || !parse_port(argv[2], &adbd_port)) {
-		fprintf(stderr, "Usage: %s LISTEN_PORT ADBD_PORT ADDRESS...\n", argv[0]);
+	if (argc < 5 || argc - 4 > MAX_ADDRESSES || !parse_port(argv[1], &listen_port) || !parse_port(argv[2], &adbd_port)) {
+		fprintf(stderr, "Usage: %s LISTEN_PORT ADBD_PORT RECEIVER ADDRESS...\n", argv[0]);
 		return 1;
 	}
-	for (int i = 3; i < argc; ++i) {
+	receiver = argv[3];
+	for (int i = 4; i < argc; ++i) {
 		struct listener *l = &listeners[num_listeners++];
 
 		l->fd = -1;
@@ -456,6 +533,8 @@ int main(int argc, char *argv[])
 	detach_from_app();
 	if (!drop_privileges())
 		return 1;
+	if (pthread_create(&reporter, NULL, report_connections, NULL))
+		LOGE("Unable to start the reporter");
 
 	absent_since = now();
 	for (;;) {

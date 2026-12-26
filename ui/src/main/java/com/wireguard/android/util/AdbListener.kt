@@ -6,6 +6,7 @@ package com.wireguard.android.util
 import android.util.Log
 import android.widget.Toast
 import com.wireguard.android.Application
+import com.wireguard.android.BuildConfig
 import com.wireguard.android.R
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.android.model.ObservableTunnel
@@ -109,6 +110,7 @@ object AdbListener {
         } else if (active != null) {
             withContext(Dispatchers.IO) { run(if (enabled) STOP_DAEMON else "$STOP_DAEMON; $RESTORE_ADBD") }
             active = null
+            AdbConnectionReceiver.showClients(Application.get(), emptyList())
             Log.i(TAG, "adb listener stopped")
         }
     }
@@ -124,7 +126,8 @@ object AdbListener {
      */
     private fun startScript(addresses: List<String>): String {
         val binary = File(Application.get().codeCacheDir, "bin/$DAEMON").absolutePath
-        val command = "$binary $PORT $ADBD_PORT ${addresses.joinToString(" ")}"
+        val receiver = "${BuildConfig.APPLICATION_ID}/${AdbConnectionReceiver::class.java.name}"
+        val command = "$binary $PORT $ADBD_PORT $receiver ${addresses.joinToString(" ")}"
         return "if [ \"$(getprop service.adb.listen_addrs)\" != '$ADBD_ADDRESS' ]; then " +
                 "setprop service.adb.listen_addrs '$ADBD_ADDRESS' || exit 1; $RESTART_ADBD; fi; " +
                 "for pid in $(pidof $DAEMON); do " +
